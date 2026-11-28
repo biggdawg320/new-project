@@ -3,6 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 python3 tests/host_publication_policy_test.py
+python3 tests/scheduled_scan_reconciliation_test.py
 
 python3 - <<'PY'
 import json
@@ -21,6 +22,14 @@ assert "11a. **USE LOCAL ONEDEV AND THE INDEPENDENT VALIDATOR.** For every repos
 assert "For every repository, by default" in reference
 for text in (policy, agents, reference):
     assert ".governance/local-ci-publication.json" in text
+
+assert "Scheduled-scan re-verification idempotence and check interpretation" in policy
+assert "Gate idempotence within TTL" in policy
+assert "never `FAIL`" in policy
+assert "IN_FLIGHT_REVERIFICATION" in policy
+assert "MISSING_OBSERVATION" in policy
+assert "TERMINAL_FAILURE" in policy
+assert "Scheduled-scan outcome receipts" in policy
 
 schema = json.loads(Path("governance/local-ci-publication.schema.json").read_text())
 assert schema["properties"]["schema"]["const"] == "new-project.local-ci-publication/v1"
