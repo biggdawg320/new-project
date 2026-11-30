@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "wellmanifest-governance"
-version = "0.20.168"
+version = "0.20.169"
 description = "Wellmanifest governance gate runtime — deterministic policy-as-code checker"
 readme = "README.md"
 requires-python = ">=3.11"
