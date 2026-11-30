@@ -1764,9 +1764,10 @@ def bootstrap_ignore_payload(target_root: Path, payloads: dict[str, bytes], exte
         line, pattern, path = fields[-3:]
         original_rules = original.split(b"\n")
         number = int(line)
-        if (pattern != b".subactor/" or path != b".subactor/" or not 1 <= number <= len(original_rules)
-                or original_rules[number - 1].removesuffix(b"\r") != b".subactor/"):
-            raise SystemExit("bootstrap ignore plan requires the literal .subactor/ exclusion in the root .gitignore")
+        if (pattern not in (b".subactor/", b"/.subactor/") or path != b".subactor/"
+                or not 1 <= number <= len(original_rules)
+                or original_rules[number - 1].removesuffix(b"\r") != pattern):
+            raise SystemExit("bootstrap ignore plan requires a literal .subactor/ or /.subactor/ rule in the root .gitignore")
         ignore_case = plan_git(target_root, "config", "--type=bool", "--default=false", "--get", "core.ignoreCase")
         if ignore_case.strip() != b"false":
             raise SystemExit("bootstrap .subactor/ exceptions require case-sensitive Git ignore matching")

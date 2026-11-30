@@ -170,9 +170,21 @@ class BootstrapIgnorePlanTest(unittest.TestCase):
             self.resolve()
         self.assertFalse((self.target / 'project').exists())
 
-    def test_subactor_requires_literal_root_rule(self):
+    def test_subactor_accepts_root_anchored_rule(self):
         self.prepare_subactor_layout(b'/.subactor/')
-        with self.assertRaisesRegex(SystemExit, 'literal .subactor/'):
+        operational = {'.subactor/leases/active.json', '.subactor/recovery/private.log',
+                       '.subactor/arbitrary.json', 'nested/.subactor/manifest.json', 'secrets/token'}
+        before = self.module.ignored_payload_targets(self.target, operational)
+        projected = self.resolve()
+        self.assertEqual((self.target / '.gitignore').read_bytes(), self.original)
+        self.assertTrue(projected.startswith(self.original))
+        (self.target / '.gitignore').write_bytes(projected)
+        self.assertEqual(self.module.ignored_payload_targets(self.target, set(self.names)), [])
+        self.assertEqual(self.module.ignored_payload_targets(self.target, operational), before)
+
+    def test_subactor_requires_literal_root_rule(self):
+        self.prepare_subactor_layout(b'/.subact[o]r/')
+        with self.assertRaisesRegex(SystemExit, 'literal .*subactor/'):
             self.resolve()
         self.assertEqual((self.target / '.gitignore').read_bytes(), self.original)
 
