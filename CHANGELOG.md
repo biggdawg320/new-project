@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## [0.20.169] - 2026-11-30
+
+- Bootstrap accepts a committed root-anchored `/.subactor/` rule. The reviewed plan exposes only the two managed root files and preserves the existing exclusions. [ticket-483]
+- A linked checkout with an unsupported ticket-activity policy keeps its reservation, allowing the primary checkout to complete its inventory. [ticket-481]
+
 ## [0.20.168] - 2026-11-26
 
 - An existing first native adoption can reconcile a reservation that
