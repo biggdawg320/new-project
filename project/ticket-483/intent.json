@@ -29,7 +29,7 @@
     "nonGoals": [
       "Changes to bootstrap authority, the receipt schema, or ignore scope outside the two root managed leaves"
     ],
-    "complexity": "XS",
+    "complexity": "S",
     "estimatedMinutes": 15,
     "budgets": {
       "maxImplementationFiles": 2,
