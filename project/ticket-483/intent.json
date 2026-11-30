@@ -1,0 +1,81 @@
+{
+  "schema": "new-project.intent/v3",
+  "ticket": "ticket-483",
+  "summary": "Accept root anchored Subactor ignore in first bootstrap",
+  "workstream": "governance",
+  "classification": {
+    "kind": "BUG",
+    "priority": "P2",
+    "origin": "health"
+  },
+  "allowedPaths": [
+    "project/ticket-483/**",
+    "TODO.md",
+    "project/TICKETS.md",
+    "scripts/create_adoption_lock.py",
+    "tests/bootstrap_ignore_plan_test.py"
+  ],
+  "forbiddenPaths": [
+    "project/ticket-*/user-*.md"
+  ],
+  "stacks": [],
+  "dependsOn": [],
+  "conflictsWith": [],
+  "integrationTicket": null,
+  "delivery": {
+    "acceptedBaseSha": "1faf2fd4a0ea990dbc58f7efc51e2e50bb4f5545",
+    "targetBranch": "main",
+    "outcome": "The first-bootstrap installer accepts a committed root-anchored Subactor directory exclusion and preserves the exact managed leaf scope.",
+    "nonGoals": [
+      "Changes to bootstrap authority, the receipt schema, or ignore scope outside the two root managed leaves"
+    ],
+    "complexity": "XS",
+    "estimatedMinutes": 15,
+    "budgets": {
+      "maxImplementationFiles": 2,
+      "maxAffectedComponents": 1,
+      "maxPublicInterfaceChanges": 0,
+      "maxRuntimeDependencies": 0
+    },
+    "architecture": {
+      "status": "accepted",
+      "decision": "Accept exactly the two literal root rule spellings. Require the Git trace and the original committed bytes at that line to agree before generating the existing root-only exceptions.",
+      "components": [
+        {
+          "name": "native adoption",
+          "paths": [
+            "scripts/create_adoption_lock.py",
+            "tests/bootstrap_ignore_plan_test.py"
+          ]
+        }
+      ],
+      "responsibilityChanges": false,
+      "interfaceChanges": [],
+      "dataChanges": [],
+      "ui": {
+        "impact": "none",
+        "states": [],
+        "evidence": []
+      },
+      "rollback": "Revert the source change to restore the previous bootstrap rule."
+    },
+    "runtimeDependencies": [],
+    "validation": [
+      {
+        "criterion": "AC-01",
+        "commands": [
+          "python3 -B tests/bootstrap_ignore_plan_test.py"
+        ],
+        "evidence": "project/ticket-483/README.md"
+      },
+      {
+        "criterion": "AC-02",
+        "commands": [
+          "python3 -B tests/bootstrap_ignore_plan_test.py",
+          "./project/governance-check.sh"
+        ],
+        "evidence": "project/ticket-483/README.md"
+      }
+    ]
+  }
+}
