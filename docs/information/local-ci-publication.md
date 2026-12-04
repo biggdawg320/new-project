@@ -3,20 +3,21 @@
   "schema": "wellmanifest.docs/document/v1",
   "id": "local-ci-publication",
   "kind": "information",
-  "version": 5,
+  "version": 6,
   "title": "Local OneDev verification and independent Validator publication",
   "status": "proposed",
   "owner": "wellmanifest/new-project",
   "created": "2026-09-07",
-  "updated": "2026-10-05",
-  "review_after": "2026-10-07",
-  "source_revision": "d8a1d56950f9d76b7fee9ca689efbb97e399d084",
+  "updated": "2026-10-22",
+  "review_after": "2026-11-22",
+  "source_revision": "1faf2fd4a0ea990dbc58f7efc51e2e50bb4f5545",
   "affected_repositories": [
     "wellmanifest/new-project"
   ],
   "evidence": [
     "https://github.com/subactor/validator-agent/blob/e0cc9d3707752d7cc3a8d55fa39f05b64254bb76/docs/LOCAL_VALIDATOR_APP_SETUP.md",
-    "https://github.com/subactor/docs/pull/75"
+    "https://github.com/subactor/docs/pull/75",
+    "https://github.com/wellmanifest/new-project/issues/515"
   ]
 }
 ---
@@ -131,6 +132,42 @@ capacity error is not a test failure and does not prove that the independent
 local route is unavailable. Diagnose OneDev and the local Validator before
 escalating a hosted outage. The same distinction applies to `--wait-checks`:
 waiting for a missing local status does not mean Validator has executed.
+
+## Scheduled-scan re-verification idempotence and check interpretation
+
+When a protected registry profile configures scheduled reconciliation (`scheduled_scan: true`),
+the coordinator and validator must adhere to the following idempotence and interpretation rules:
+
+1. **Gate idempotence within TTL**:
+   When `(repository, headSha, baseSha)` are unchanged and a fresh terminal verification
+   observation exists within the configured time-to-live (`reconcile_ttl_seconds`, default
+   3600 seconds), the scheduled reconcile must reuse the existing receipt and commit status.
+   It must not trigger redundant verification re-runs or oscillate commit status to `pending`.
+   A moved base (`baseSha` change) or updated PR (`headSha` change) strictly invalidates cached
+   receipts and requires a fresh merge-result verification.
+
+2. **Check interpretation without synthetic failure**:
+   Status values of `pending`, `queued`, or missing observation indicate "in-flight / not yet observed",
+   never `FAIL`. A required check may only be assessed as `FAIL` when an explicit terminal failure
+   observation bound to the exact `(repository, headSha, baseSha)` has been recorded.
+   During stable-read evaluation, the validator must not synthesize a failure verdict from a temporary
+   pending window; it must either respect the existing fresh terminal observation or wait for the
+   in-flight run to reach a terminal state (`success` or `failure`).
+   Non-required observational contexts (such as `governance / enforce` or `governance / remote lifecycle`)
+   must remain advisory and must never cause required check evaluation to fail or block merge eligibility.
+
+3. **Structured diagnostics and recalculable evidence**:
+   When publication cannot proceed, the blocked report must explicitly distinguish between:
+   - `IN_FLIGHT_REVERIFICATION`: Re-verification is currently running; await terminal completion.
+   - `MISSING_OBSERVATION`: No verification observation has been recorded for this exact `(headSha, baseSha)`.
+   - `TERMINAL_FAILURE`: A required check completed with a terminal failure for this exact `(headSha, baseSha)`.
+   Every assessment report must include the observed status timestamps (`status_timestamp`,
+   `observed_at`, and receipt `issued_at`) as immutable, recalculable evidence to eliminate timing ambiguity.
+
+4. **Scheduled-scan outcome receipts**:
+   Scheduled reconcile runs must persist durable outcome receipts bound to `(repository, pullRequest, headSha, baseSha, runId, outcome, timestamps)`.
+   The independent validator inspects these receipts to observe the latest settled terminal outcome,
+   preventing race conditions between validator stable reads and active reconcile runs.
 
 ## Migrating existing hosted checks
 
