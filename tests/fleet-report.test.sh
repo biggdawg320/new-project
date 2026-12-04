@@ -101,4 +101,94 @@ if python3 "$REPORT" --workspace "$workspace" --validator-registry /nonexistent 
   fail "threshold 0 must fail while an adopter is a release behind"
 fi
 
+# adoption-drift mode: multi-version fixture with default (>10) and custom warning thresholds.
+drift_ws="$TMP/drift-workspace"
+mkdir -p "$drift_ws/new-project"
+git init -q "$drift_ws/new-project"
+git -C "$drift_ws/new-project" config user.email test@new-project.local
+git -C "$drift_ws/new-project" config user.name new-project-test
+printf '%s\n' "0.20.101" > "$drift_ws/new-project/VERSION"
+git -C "$drift_ws/new-project" add VERSION
+git -C "$drift_ws/new-project" commit -qm "seed"
+for patch in 37 53 81 90 91 92 93 94 95 96 97 98 99 100 101; do
+  git -C "$drift_ws/new-project" tag -a "v0.20.$patch" -m "0.20.$patch"
+done
+
+drift_adopter() {
+  local name="$1" version="$2"
+  mkdir -p "$drift_ws/$name/.governance"
+  git init -q "$drift_ws/$name"
+  git -C "$drift_ws/$name" remote add origin "git@github.com:maskservice/$name.git"
+  cat > "$drift_ws/$name/.governance/manifest.lock.json" <<JSON
+{
+  "schema": "new-project.lock/v1",
+  "standard": {
+    "id": "wellmanifest/new-project",
+    "publicationStatus": "published",
+    "sourceRepository": "wellmanifest/new-project",
+    "sourceRevision": "1111111111111111111111111111111111111111",
+    "version": "$version"
+  },
+  "managedFiles": {"AGENTS.md": "$(printf 'contract\n' | sha256sum | cut -d' ' -f1)"}
+}
+JSON
+  printf 'contract\n' > "$drift_ws/$name/AGENTS.md"
+}
+
+drift_adopter bootloader 0.20.37
+drift_adopter fleet 0.20.99
+drift_adopter workshop 0.20.101
+printf 'modified\n' > "$drift_ws/fleet/AGENTS.md"
+
+drift_json="$(python3 "$REPORT" --workspace "$drift_ws" --mode adoption-drift \
+  --validator-registry /nonexistent --format json)"
+python3 - "$drift_json" <<'PY'
+import json, sys
+report = json.loads(sys.argv[1])
+assert report["schema"] == "wellmanifest.adoption-drift/v1", report
+assert report["mode"] == "adoption-drift", report
+assert report["readOnly"] is True, report
+assert report["publishedVersion"] == "0.20.101", report
+assert report["warnReleasesBehind"] == 10, report
+by_name = {row["repository"]: row for row in report["adopters"]}
+assert set(by_name) == {"bootloader", "fleet", "workshop"}, sorted(by_name)
+assert by_name["bootloader"]["installedVersion"] == "0.20.37"
+assert by_name["bootloader"]["publishedVersion"] == "0.20.101"
+assert by_name["bootloader"]["releasesBehind"] == 14
+assert by_name["bootloader"]["stale"] is True
+assert any("stale: 14 releases behind" in w for w in by_name["bootloader"]["warnings"])
+assert by_name["fleet"]["installedVersion"] == "0.20.99"
+assert by_name["fleet"]["releasesBehind"] == 2
+assert by_name["fleet"]["stale"] is False
+assert by_name["fleet"]["driftedManagedFiles"] == ["AGENTS.md:DRIFT"]
+assert any("managed-file-drift: 1 file(s)" in w for w in by_name["fleet"]["warnings"])
+assert by_name["workshop"]["releasesBehind"] == 0
+assert by_name["workshop"]["stale"] is False
+assert by_name["workshop"]["warnings"] == []
+assert report["summary"]["staleWarnings"] == 1
+assert report["summary"]["driftedAdopters"] == 1
+assert report["summary"]["driftedManagedFiles"] == 1
+PY
+
+drift_custom="$(python3 "$REPORT" --workspace "$drift_ws" --mode adoption-drift \
+  --warn-releases-behind 1 --validator-registry /nonexistent --format json)"
+python3 - "$drift_custom" <<'PY'
+import json, sys
+report = json.loads(sys.argv[1])
+by_name = {row["repository"]: row for row in report["adopters"]}
+assert by_name["fleet"]["stale"] is True
+assert report["summary"]["staleWarnings"] == 2
+PY
+
+drift_text="$(python3 "$REPORT" --workspace "$drift_ws" --mode adoption-drift \
+  --validator-registry /nonexistent)"
+python3 - "$drift_text" <<'PY'
+import sys
+text = sys.argv[1]
+assert "wellmanifest adoption-drift report" in text, text
+assert "bootloader" in text and "0.20.37" in text, text
+assert "WARN" in text, text
+assert "stale warnings (> 10 releases behind): 1" in text, text
+PY
+
 echo "fleet-report tests: PASS"

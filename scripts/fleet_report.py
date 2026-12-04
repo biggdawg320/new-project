@@ -24,6 +24,7 @@ from pathlib import Path
 from typing import Any
 
 HUB = "new-project"
+DEFAULT_WARN_RELEASES_BEHIND = 10
 # The validator holds its own per-repository check names. required-checks.json
 # names it an external consumer that must read from the repository, so any
 # disagreement means the declared source of truth and the operational one have
@@ -383,6 +384,125 @@ def render(report: dict[str, Any]) -> str:
     return "\n".join(lines) + "\n"
 
 
+def _drift_warnings(
+    row: dict[str, Any],
+    published: str | None,
+    warn_releases_behind: int,
+) -> tuple[bool, list[str]]:
+    behind = row["releasesBehind"]
+    stale = behind is not None and behind > warn_releases_behind
+    warnings: list[str] = []
+    if stale:
+        warnings.append(
+            f"stale: {behind} releases behind (threshold > {warn_releases_behind})"
+        )
+    if row["digestDrift"]:
+        warnings.append(f"managed-file-drift: {len(row['digestDrift'])} file(s)")
+    if behind is None and published is not None:
+        warnings.append("unknown-version: installed version not in published tags")
+    return stale, warnings
+
+
+def build_adoption_drift_report(
+    report: dict[str, Any],
+    warn_releases_behind: int = DEFAULT_WARN_RELEASES_BEHIND,
+) -> dict[str, Any]:
+    """Project a fleet observation into a read-only adoption-drift summary."""
+    published = report["currentStandard"]
+    entries: list[dict[str, Any]] = []
+    for row in report["adopters"]:
+        stale, warnings = _drift_warnings(row, published, warn_releases_behind)
+        drifted_files = list(row["digestDrift"])
+        entries.append({
+            "repository": row["repository"],
+            "installedVersion": row["version"],
+            "publishedVersion": published,
+            "releasesBehind": row["releasesBehind"],
+            "driftedManagedFiles": drifted_files,
+            "driftedManagedFileCount": len(drifted_files),
+            "stale": stale,
+            "warnings": warnings,
+        })
+    entries.sort(
+        key=lambda item: (
+            -(item["releasesBehind"] if item["releasesBehind"] is not None else -1),
+            item["repository"],
+        )
+    )
+    return {
+        "schema": "wellmanifest.adoption-drift/v1",
+        "mode": "adoption-drift",
+        "readOnly": True,
+        "publishedVersion": published,
+        "warnReleasesBehind": warn_releases_behind,
+        "recursive": report["recursive"],
+        "adopters": entries,
+        "summary": {
+            "adopters": len(entries),
+            "current": sum(1 for item in entries if item["releasesBehind"] == 0),
+            "staleWarnings": sum(1 for item in entries if item["stale"]),
+            "driftedAdopters": sum(1 for item in entries if item["driftedManagedFiles"]),
+            "driftedManagedFiles": sum(item["driftedManagedFileCount"] for item in entries),
+            "claimed": len(report["claimed"]),
+            "outside": len(report["outside"]),
+        },
+        "claimed": list(report["claimed"]),
+        "outside": list(report["outside"]),
+    }
+
+
+def render_adoption_drift(drift_report: dict[str, Any]) -> str:
+    """Render the adoption-drift report as a human-readable table."""
+    published = drift_report["publishedVersion"] or "unknown"
+    threshold = drift_report["warnReleasesBehind"]
+    rows = drift_report["adopters"]
+    width = max((len(r["repository"]) for r in rows), default=10)
+    lines = [
+        f"wellmanifest adoption-drift report — published standard {published} "
+        f"(warn > {threshold} releases behind)",
+        "",
+        f"{'repository':<{width}}  {'installed':<10} {'published':<10} "
+        f"{'behind':>6}  {'drifted':<8} status",
+        "-" * (width + 52),
+    ]
+    for row in rows:
+        behind = (
+            "0" if row["releasesBehind"] == 0
+            else str(row["releasesBehind"]) if row["releasesBehind"] is not None
+            else "?"
+        )
+        drifted = (
+            "0" if not row["driftedManagedFiles"]
+            else f"{row['driftedManagedFileCount']}!"
+        )
+        status = "WARN" if row["warnings"] else "ok"
+        lines.append(
+            f"{row['repository']:<{width}}  {row['installedVersion'] or '?':<10} "
+            f"{row['publishedVersion'] or '?':<10} {behind:>6}  {drifted:<8} {status}"
+        )
+
+    warned = [row for row in rows if row["warnings"]]
+    if warned:
+        lines += ["", "warnings:"]
+        for row in warned:
+            lines.append(f"  - {row['repository']}: {'; '.join(row['warnings'])}")
+
+    summary = drift_report["summary"]
+    lines += [
+        "",
+        f"adopters: {summary['adopters']}",
+        f"on published standard: {summary['current']}",
+        f"stale warnings (> {threshold} releases behind): {summary['staleWarnings']}",
+        f"adopters with drifted managed files: {summary['driftedAdopters']}",
+        f"drifted managed files: {summary['driftedManagedFiles']}",
+    ]
+    if drift_report["claimed"]:
+        lines += ["", f"claimed (not pinned): {', '.join(drift_report['claimed'])}"]
+    if drift_report["outside"]:
+        lines += ["", f"outside the standard: {', '.join(drift_report['outside'])}"]
+    return "\n".join(lines) + "\n"
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -392,16 +512,26 @@ def main(argv: list[str] | None = None) -> int:
         "--recursive", action="store_true",
         help="Scan nested repositories and skip historical/operational trees",
     )
+    parser.add_argument(
+        "--mode", choices=("fleet", "adoption-drift"), default="fleet",
+        help="Report mode: full fleet check or read-only adoption-drift summary",
+    )
     parser.add_argument("--format", choices=("text", "json"), default="text")
     parser.add_argument(
         "--validator-registry", default=None,
         help="direct-pr-registry.json to cross-check against; skipped when absent",
     )
     parser.add_argument(
+        "--warn-releases-behind", type=int, default=DEFAULT_WARN_RELEASES_BEHIND,
+        help="Warn in adoption-drift mode when an adopter exceeds this lag (default: 10)",
+    )
+    parser.add_argument(
         "--max-releases-behind", type=int, default=None,
         help="Exit non-zero when any adopter is further behind than this",
     )
     args = parser.parse_args(argv or sys.argv[1:])
+    if args.warn_releases_behind < 0:
+        parser.error("--warn-releases-behind must be >= 0")
 
     registry_path = (
         Path(args.validator_registry).expanduser()
@@ -409,9 +539,17 @@ def main(argv: list[str] | None = None) -> int:
         else DEFAULT_VALIDATOR_REGISTRY
     )
     report = collect(Path(args.workspace).resolve(), registry_path, args.recursive)
-    sys.stdout.write(
-        json.dumps(report, indent=2) + "\n" if args.format == "json" else render(report)
-    )
+    if args.mode == "adoption-drift":
+        drift_report = build_adoption_drift_report(report, args.warn_releases_behind)
+        sys.stdout.write(
+            json.dumps(drift_report, indent=2) + "\n"
+            if args.format == "json"
+            else render_adoption_drift(drift_report)
+        )
+    else:
+        sys.stdout.write(
+            json.dumps(report, indent=2) + "\n" if args.format == "json" else render(report)
+        )
     if args.max_releases_behind is None:
         return 0
     worst = max(
