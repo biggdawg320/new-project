@@ -21,5 +21,69 @@
   "stacks": [],
   "dependsOn": [],
   "conflictsWith": [],
-  "integrationTicket": null
+  "integrationTicket": null,
+  "delivery": {
+    "acceptedBaseSha": "c5f8b349ffafd2eaa6e1bc8ee42908a6ca665f3d",
+    "architecture": {
+      "components": [
+        {
+          "name": "worktree-overlap-audit",
+          "paths": [
+            "scripts/worktree_overlap_check.py",
+            "tests/worktree-overlap.test.sh"
+          ]
+        }
+      ],
+      "dataChanges": [],
+      "decision": "In active_statuses(), treat an exact wellmanifest.manifest/v1 manifest without a ticket key like an absent manifest so a legacy scaffold primary contributes no ticket scopes; unreadable JSON and a present but malformed ticket contract keep failing closed. Add a regression case to tests/worktree-overlap.test.sh.",
+      "interfaceChanges": [],
+      "responsibilityChanges": false,
+      "rollback": "Revert the commit modifying scripts/worktree_overlap_check.py and tests/worktree-overlap.test.sh.",
+      "status": "accepted",
+      "ui": {
+        "evidence": [],
+        "impact": "none",
+        "states": []
+      }
+    },
+    "budgets": {
+      "maxAffectedComponents": 1,
+      "maxImplementationFiles": 2,
+      "maxPublicInterfaceChanges": 0,
+      "maxRuntimeDependencies": 0
+    },
+    "complexity": "S",
+    "estimatedMinutes": 30,
+    "nonGoals": [
+      "Publishing a new standard release",
+      "Changing dirty-path overlap detection (GOV-WORKTREE-OVERLAP-001)"
+    ],
+    "outcome": "The worktree overlap audit no longer raises GOV-WORKTREE-OVERLAP-003 for a primary that still carries the exact legacy Wellman scaffold manifest during its first adoption (#692).",
+    "runtimeDependencies": [],
+    "targetBranch": "main",
+    "validation": [
+      {
+        "commands": [
+          "bash tests/worktree-overlap.test.sh"
+        ],
+        "criterion": "AC-01",
+        "evidence": "tests/worktree-overlap.test.sh"
+      },
+      {
+        "commands": [
+          "bash tests/worktree-overlap.test.sh"
+        ],
+        "criterion": "AC-02",
+        "evidence": "tests/worktree-overlap.test.sh"
+      },
+      {
+        "commands": [
+          "bash tests/worktree-overlap.test.sh",
+          "./project/governance-check.sh --actor agent"
+        ],
+        "criterion": "AC-03",
+        "evidence": "tests/worktree-overlap.test.sh"
+      }
+    ]
+  }
 }
