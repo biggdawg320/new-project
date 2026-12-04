@@ -216,6 +216,42 @@ fi
 test "$status" -eq 1
 grep -q '^GOV-WORKTREE-OVERLAP-003 ERROR:' "$fixture/missing.out"
 
+# A primary still on the legacy Wellman scaffold manifest has no ticket
+# contract until its first adoption merges (#692). Its linked adoption worktree
+# must be auditable; a declared but malformed ticket contract still fails closed.
+scaffold="$fixture/scaffold-workspace/viewer"
+mkdir -p "$scaffold/.governance" "$scaffold/project"
+git init --quiet --initial-branch=main "$scaffold"
+git -C "$scaffold" config user.email overlap-test@example.invalid
+git -C "$scaffold" config user.name overlap-test
+printf '%s\n' '{"schema":"wellmanifest.manifest/v1","standard":{"id":"profile:baseline","version":"0.20.37"}}' \
+  > "$scaffold/.governance/manifest.json"
+printf '%s\n' /.worktrees/ > "$scaffold/.gitignore"
+printf '%s\n' scaffold > "$scaffold/project/README.md"
+git -C "$scaffold" add .gitignore .governance project
+git -C "$scaffold" commit --quiet -m scaffold
+git -C "$scaffold" remote add origin git@github.com:example/scaffold.git
+git -C "$scaffold" worktree add --quiet -b ticket/017-adopt "$scaffold/.worktrees/ticket-017--adopt"
+python3 "$checker" --workspace-root "$fixture/scaffold-workspace" --identity-of "$scaffold" \
+  --focus-checkout "$scaffold/.worktrees/ticket-017--adopt" --format json > "$fixture/scaffold.json"
+python3 - "$fixture/scaffold.json" <<'PY'
+import json
+import sys
+
+report = json.load(open(sys.argv[1], encoding="utf-8"))
+assert report["status"] == "passed", report["findings"]
+assert not [item for item in report["findings"] if item["code"] == "GOV-WORKTREE-OVERLAP-003"]
+PY
+printf '%s\n' '{"schema":"wellmanifest.manifest/v1","ticket":{}}' > "$scaffold/.governance/manifest.json"
+if python3 "$checker" --workspace-root "$fixture/scaffold-workspace" --identity-of "$scaffold" \
+  > "$fixture/scaffold-malformed.out" 2>&1; then
+  status=0
+else
+  status=$?
+fi
+test "$status" -eq 1
+grep -q '^GOV-WORKTREE-OVERLAP-003 ERROR:' "$fixture/scaffold-malformed.out"
+
 # A merged-but-still-IN_PROGRESS ticket directory is present in every sibling
 # worktree. Only the checkout whose branch is that ticket's branch is writing
 # it, so a third worktree carrying stale copies must not be paired.
