@@ -244,6 +244,8 @@ jobs:
           done
           python3 -m pytest -q -p no:cacheprovider -p no:wellmanifest_governance \
             tests/adoption_release_auth_test.py \
+            tests/adoption_upgrade_budget_test.py \
+            tests/lease_repository_migration_test.py \
             tests/prune_merged_worktrees_test.py \
             tests/ticket_index_merge_driver_test.py
       # Register before the separate source delivery introduces this suite.
