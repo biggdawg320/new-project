@@ -41,6 +41,69 @@ class PrePushHookTest(unittest.TestCase):
         (self.repo / "README.md").write_text("x\n")
         git(self.repo, "add", "README.md")
         git(self.repo, "commit", "-q", "-m", "init")
+        self.seed = git(self.repo, "rev-parse", "HEAD").stdout.strip()
+
+    def reset_delivery(self) -> None:
+        """Return the fixture to an unmerged, freshly allocated delivery."""
+        primary = getattr(self, "primary", self.repo)
+        if self.repo != primary and self.repo.exists():
+            git(primary, "worktree", "remove", "-f", str(self.repo), check=False)
+        git(primary, "branch", "-D", "ticket/001-example", check=False)
+        git(self.remote, "branch", "-D", "ticket/001-example", check=False)
+        git(primary, "reset", "--hard", "-q", self.seed, check=False)
+        self.repo = primary
+        self.install_writer()
+
+    def advance_delivery(self) -> str:
+        """Commit ticket work so the branch tip is not yet part of the target."""
+        (self.repo / "README.md").write_text("ticket work\n")
+        git(self.repo, "add", "README.md")
+        git(self.repo, "commit", "-q", "-m", "ticket work")
+        return git(self.repo, "rev-parse", "HEAD").stdout.strip()
+
+    def retire_delivery(self) -> None:
+        """Model a finished, released delivery: worktree removed and lease released."""
+        git(self.primary, "worktree", "remove", "-f", str(self.repo))
+        self.writer_lease.update(phase="released", headSha="a" * 40)
+        self.save_lease()
+
+    def test_merged_ticket_ref_is_deletable_after_the_delivery_is_retired(self) -> None:
+        for source in (HOOK, ROOT / ".githooks/pre-push"):
+            with self.subTest(source=str(source)):
+                self.reset_delivery()
+                for base in (self.repo, self.primary):
+                    shutil.copy2(source, base / ".githooks/pre-push")
+                    (base / ".githooks/pre-push").chmod(0o755)
+                tip = self.advance_delivery()
+                git(self.repo, "push", "origin", "ticket/001-example")
+                merged = self.primary / "merged.txt"
+                merged.write_text("merged\n")
+                git(self.primary, "add", "merged.txt")
+                git(self.primary, "commit", "-q", "-m", "merge delivery")
+                git(self.primary, "merge", "-q", "--no-ff", "-m", "merge ticket", "ticket/001-example")
+                self.assertTrue(git(self.primary, "merge-base", "--is-ancestor", tip,
+                                    "refs/heads/main", check=False).returncode == 0)
+                self.retire_delivery()
+                result = git(self.primary, "push", "origin", ":ticket/001-example", check=False)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertEqual(git(self.remote, "rev-parse", "--verify",
+                                     "refs/heads/ticket/001-example", check=False).stdout.strip(), "")
+
+    def test_unmerged_ticket_ref_delete_is_refused_without_a_live_writer(self) -> None:
+        for source in (HOOK, ROOT / ".githooks/pre-push"):
+            with self.subTest(source=str(source)):
+                self.reset_delivery()
+                for base in (self.repo, self.primary):
+                    shutil.copy2(source, base / ".githooks/pre-push")
+                    (base / ".githooks/pre-push").chmod(0o755)
+                self.advance_delivery()
+                git(self.repo, "push", "origin", "ticket/001-example")
+                before = git(self.remote, "rev-parse", "refs/heads/ticket/001-example").stdout.strip()
+                self.retire_delivery()
+                result = git(self.primary, "push", "origin", ":ticket/001-example", check=False)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("GOV-CHANGE-LEASE-004", result.stdout + result.stderr)
+                self.assertEqual(git(self.remote, "rev-parse", "refs/heads/ticket/001-example").stdout.strip(), before)
 
     def install_writer(self, branch="ticket/001-example"):
         self.primary = self.repo
@@ -61,7 +124,7 @@ class PrePushHookTest(unittest.TestCase):
         shutil.copy2(HOOK, self.repo / ".githooks/pre-push")
         (self.repo / ".githooks/pre-push").chmod(0o755)
         self.lease_path = self.primary / ".subactor/leases/ticket-001--example.json"
-        self.lease_path.parent.mkdir(parents=True)
+        self.lease_path.parent.mkdir(parents=True, exist_ok=True)
         self.writer_lease = lease()
         self.writer_lease.update(branchRef="refs/heads/" + branch, worktreeId="ticket-001--example",
             repositoryRef="local/" + hashlib.sha256(str(self.primary.resolve()).encode()).hexdigest())
