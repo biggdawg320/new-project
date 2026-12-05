@@ -25,5 +25,81 @@
   "stacks": [],
   "dependsOn": [],
   "conflictsWith": [],
-  "integrationTicket": null
+  "integrationTicket": null,
+  "delivery": {
+    "acceptedBaseSha": "bdaf6b2d654240d519ba32a52e7815f25a484081",
+    "targetBranch": "main",
+    "outcome": "A merged ticket branch can be deleted through the managed pre-push hook after the delivery is settled; a live writer still owns the removal and an unmerged ref still fails closed.",
+    "nonGoals": [
+      "Publishing a new standard release",
+      "Changing push or commit fencing semantics",
+      "Deleting remote refs automatically"
+    ],
+    "complexity": "S",
+    "estimatedMinutes": 25,
+    "budgets": {
+      "maxImplementationFiles": 6,
+      "maxAffectedComponents": 2,
+      "maxPublicInterfaceChanges": 1,
+      "maxRuntimeDependencies": 0
+    },
+    "architecture": {
+      "status": "accepted",
+      "decision": "Add writer-check --operation delete with the exact remote tip. A live writer lease keeps the current fence; without one the deletion is admitted only when the tip is already merged into a declared delivery target branch, otherwise GOV-CHANGE-LEASE-004 fails closed. The pre-push hook detects local_sha == 0{40} and forwards the remote ref and tip.",
+      "components": [
+        {
+          "name": "writer-lease-deletion",
+          "paths": [
+            "scripts/change_lease_check.py",
+            "packages/wellman/src/wellman/_bundled/change_lease_check.py",
+            "template/files/pre-push.template.sh",
+            ".githooks/pre-push"
+          ]
+        },
+        {
+          "name": "lease-deletion-tests",
+          "paths": [
+            "tests/pre_push_hook_test.py",
+            "tests/change_lease_safety_test.py"
+          ]
+        }
+      ],
+      "responsibilityChanges": false,
+      "interfaceChanges": [
+        "change_lease_check.py writer-check gains --operation delete and --sha"
+      ],
+      "dataChanges": [],
+      "ui": {
+        "impact": "none",
+        "states": [],
+        "evidence": []
+      },
+      "rollback": "Revert the commit; the hook returns to refusing every ticket ref deletion without a canonical worktree."
+    },
+    "runtimeDependencies": [],
+    "validation": [
+      {
+        "criterion": "AC-01",
+        "commands": [
+          "python3 -B tests/change_lease_safety_test.py"
+        ],
+        "evidence": "Live-writer fence, released lease with an unmerged tip (GOV-CHANGE-LEASE-004) and a merged tip (admitted) are all covered."
+      },
+      {
+        "criterion": "AC-02",
+        "commands": [
+          "python3 -m pytest -q -p no:cacheprovider -p no:wellmanifest_governance tests/pre_push_hook_test.py"
+        ],
+        "evidence": "Both hook sources are exercised: merged delivery deletable, unmerged refused, existing session fences retained."
+      },
+      {
+        "criterion": "AC-03",
+        "commands": [
+          "python3 packages/wellman/sync_bundled.py",
+          "./project/governance-check.sh --base origin/main --head HEAD"
+        ],
+        "evidence": "The bundled checker has no drift and the governance gate passes on the ticket commit."
+      }
+    ]
+  }
 }
