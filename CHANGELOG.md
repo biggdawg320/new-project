@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## [0.20.170] - 2026-12-05
+
+- An adoption upgrade no longer consumes the authoring budget for paths the adoption lock pins to a published revision: a 94-file upgrade from 0.20.38 to 0.20.163 hit a 15-file cap it could never satisfy. [ticket-488]
+- A lease whose `repositoryRef` is a legacy bare repository name can be migrated to the canonical `owner/name` form explicitly, with a journal, so the upgraded checker accepts a lease the previous allocator issued. [ticket-488]
+- A merged ticket ref can be deleted through the managed pre-push hook after the delivery is settled; a live writer still owns the removal. [ticket-487]
+
 ## [0.20.169] - 2026-11-30
 
 - Bootstrap accepts a committed root-anchored `/.subactor/` rule. The reviewed plan exposes only the two managed root files and preserves the existing exclusions. [ticket-483]

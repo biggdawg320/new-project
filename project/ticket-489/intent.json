@@ -1,0 +1,87 @@
+{
+  "schema": "new-project.intent/v3",
+  "ticket": "ticket-489",
+  "summary": "release new-project 0.20.170 with the adoption-upgrade budget and lease migration",
+  "workstream": "governance",
+  "classification": {
+    "kind": "SERVICE",
+    "priority": "P2",
+    "origin": "requested"
+  },
+  "allowedPaths": [
+    "project/ticket-489/**",
+    "TODO.md",
+    "project/TICKETS.md",
+    "VERSION",
+    "packages/wellman/pyproject.toml",
+    "governance/manifest.hub.json",
+    "governance/manifest.default.json",
+    "CHANGELOG.md"
+  ],
+  "forbiddenPaths": [
+    "project/ticket-*/user-*.md"
+  ],
+  "stacks": [],
+  "dependsOn": [],
+  "conflictsWith": [],
+  "integrationTicket": null,
+  "delivery": {
+    "acceptedBaseSha": "4e5491d3a74ef95db0f26d8bf3f0b571c85e0bf6",
+    "targetBranch": "main",
+    "outcome": "A consistent 0.20.170 release source carries the adoption-upgrade budget fix, the legacy lease migration and the settled-ref deletion.",
+    "nonGoals": [
+      "publishing the tag or the package from this change"
+    ],
+    "complexity": "S",
+    "estimatedMinutes": 20,
+    "budgets": {
+      "maxImplementationFiles": 5,
+      "maxAffectedComponents": 1,
+      "maxPublicInterfaceChanges": 0,
+      "maxRuntimeDependencies": 0
+    },
+    "architecture": {
+      "status": "accepted",
+      "decision": "Bump the four version declarations together and record both merged fixes in the changelog; no code changes in a release preparation.",
+      "components": [
+        {
+          "name": "version-declarations",
+          "paths": [
+            "VERSION",
+            "packages/wellman/pyproject.toml",
+            "governance/manifest.hub.json",
+            "governance/manifest.default.json",
+            "CHANGELOG.md"
+          ]
+        }
+      ],
+      "responsibilityChanges": false,
+      "interfaceChanges": [],
+      "dataChanges": [],
+      "ui": {
+        "impact": "none",
+        "states": [],
+        "evidence": []
+      },
+      "rollback": "Revert the release preparation commit."
+    },
+    "runtimeDependencies": [],
+    "validation": [
+      {
+        "criterion": "AC-01",
+        "commands": [
+          "bash tests/version-parity.test.sh"
+        ],
+        "evidence": "All four declarations agree."
+      },
+      {
+        "criterion": "AC-02",
+        "commands": [
+          "python3 -m pytest -q tests/adoption_release_auth_test.py",
+          "./project/governance-check.sh"
+        ],
+        "evidence": "Release authentication passes and the gate is green."
+      }
+    ]
+  }
+}
