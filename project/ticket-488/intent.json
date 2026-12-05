@@ -1,0 +1,102 @@
+{
+  "schema": "new-project.intent/v3",
+  "ticket": "ticket-488",
+  "summary": "let an adoption upgrade fit the delivery budget and migrate its legacy lease",
+  "workstream": "governance",
+  "classification": {
+    "kind": "BUG",
+    "priority": "P2",
+    "origin": "requested"
+  },
+  "allowedPaths": [
+    "project/ticket-488/**",
+    "TODO.md",
+    "project/TICKETS.md",
+    "scripts/governance_check.py",
+    "packages/wellman/src/wellman/_bundled/governance_check.py",
+    "scripts/create_adoption_lock.py",
+    "tests/adoption_upgrade_budget_test.py",
+    "scripts/migrate_legacy_lease_repository_ref.py",
+    "tests/lease_repository_migration_test.py",
+    ".github/workflows/ci.yml"
+  ],
+  "forbiddenPaths": [
+    "project/ticket-*/user-*.md"
+  ],
+  "stacks": [],
+  "dependsOn": [],
+  "conflictsWith": [],
+  "integrationTicket": null,
+  "delivery": {
+    "acceptedBaseSha": "6698fec19f45c1553c28b8a8a6becf5b96de3d04",
+    "targetBranch": "main",
+    "outcome": "An adoption upgrade that replaces only lock-pinned managed files fits the delivery budget, and a legacy lease repositoryRef can be migrated explicitly so the upgraded checker accepts it.",
+    "nonGoals": [
+      "widening the budget for authored files",
+      "issuing or transferring any lease"
+    ],
+    "complexity": "S",
+    "estimatedMinutes": 30,
+    "budgets": {
+      "maxImplementationFiles": 6,
+      "maxAffectedComponents": 3,
+      "maxPublicInterfaceChanges": 2,
+      "maxRuntimeDependencies": 0
+    },
+    "architecture": {
+      "status": "accepted",
+      "decision": "Exclude paths listed in the committed adoption lock from the authoring budget, and add a separate opt-in tool that rewrites only repositoryRef on leases that fail the canonical pattern, journaling each change under .subactor/recovery.",
+      "components": [
+        {
+          "name": "budget",
+          "paths": [
+            "scripts/governance_check.py",
+            "packages/wellman/src/wellman/_bundled/governance_check.py",
+            ".github/workflows/ci.yml"
+          ]
+        },
+        {
+          "name": "lease-migration",
+          "paths": [
+            "scripts/migrate_legacy_lease_repository_ref.py"
+          ]
+        },
+        {
+          "name": "tests",
+          "paths": [
+            "tests/adoption_upgrade_budget_test.py",
+            "tests/lease_repository_migration_test.py"
+          ]
+        }
+      ],
+      "responsibilityChanges": false,
+      "interfaceChanges": [
+        "new scripts/migrate_legacy_lease_repository_ref.py CLI"
+      ],
+      "dataChanges": [],
+      "ui": {
+        "impact": "none",
+        "states": [],
+        "evidence": []
+      },
+      "rollback": "Revert the commit; the budget counts every changed path again and the migration tool disappears."
+    },
+    "runtimeDependencies": [],
+    "validation": [
+      {
+        "criterion": "AC-01",
+        "commands": [
+          "python3 -m pytest -q tests/adoption_upgrade_budget_test.py"
+        ],
+        "evidence": "Managed paths are excluded while authored overflow still fails."
+      },
+      {
+        "criterion": "AC-02",
+        "commands": [
+          "python3 -m pytest -q tests/lease_repository_migration_test.py"
+        ],
+        "evidence": "Only repositoryRef changes, the journal is written and a rerun is a no-op."
+      }
+    ]
+  }
+}

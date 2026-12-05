@@ -4020,6 +4020,27 @@ def check_delivery_architecture(
     return touched_components
 
 
+def managed_delivery_paths(root: Path) -> set[str]:
+    """Paths whose content the adoption lock pins to a published revision.
+
+    An adoption upgrade replaces exactly these files; the work is mechanical and
+    externally verified by the lock digests, so it must not consume the ticket's
+    authoring budget (ticket-488).
+    """
+    for relative in (".governance/manifest.lock.json", "governance/manifest.lock.json"):
+        path = root / relative
+        if not path.is_file() or path.is_symlink():
+            continue
+        try:
+            lock = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeError, ValueError):
+            continue
+        managed = lock.get("managedFiles") if isinstance(lock, dict) else None
+        if isinstance(managed, dict):
+            return set(managed)
+    return set()
+
+
 def check_actual_delivery_budget(
     policy: dict[str, Any],
     delivery: dict[str, Any],
@@ -4036,6 +4057,9 @@ def check_actual_delivery_budget(
     if migration:
         imported = set(migration["importedPaths"])
         implementation = [path for path in implementation if path not in imported]
+    pinned = managed_delivery_paths(report.root)
+    if pinned:
+        implementation = [path for path in implementation if path not in pinned]
     public_paths = [path for path in implementation if matches(path, policy["publicInterfacePaths"])]
     dependency_paths = [path for path in implementation if path in policy["dependencyManifestPaths"]]
     if (
