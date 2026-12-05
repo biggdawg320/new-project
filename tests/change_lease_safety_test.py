@@ -344,6 +344,38 @@ class WriterSafetyTests(unittest.TestCase):
             raise
         self.assertTrue(self.check())
 
+    def test_delete_operation_fences_a_live_writer_and_allows_a_merged_delivery(self):
+        """A deletion removes no content: fence a live writer, allow a finished delivery (ticket-487)."""
+        def advance():
+            (self.worktree / "work.txt").write_text("ticket work\n")
+            subprocess.run(["git", "-C", str(self.worktree), "add", "work.txt"], check=True, capture_output=True)
+            subprocess.run(["git", "-C", str(self.worktree), "-c", "user.name=Fixture",
+                            "-c", "user.email=fixture@example.invalid",
+                            "commit", "-q", "-m", "ticket work"], check=True, capture_output=True)
+            return subprocess.run(["git", "-C", str(self.worktree), "rev-parse", "HEAD"], check=True,
+                                  capture_output=True, text=True).stdout.strip()
+
+        def delete(sha, **values):
+            return runtime.check_writer(self.worktree, self.value["branchRef"], "delete",
+                                        values.get("actor", "agent:fixture"),
+                                        values.get("session", "session-fixture"),
+                                        values.get("revision", "1"), values.get("fencing", "1"), sha)
+
+        tip = advance()
+        self.assertEqual(delete(tip), [])
+        self.assertEqual(delete(tip, session="other-session")[0]["code"], "GOV-CHANGE-LEASE-002")
+        self.assertEqual(delete("")[0]["code"], "GOV-CHANGE-LEASE-001")
+        self.assertEqual(delete("0" * 40)[0]["code"], "GOV-CHANGE-LEASE-001")
+
+        # Released lease and a retired worktree model a finished delivery.
+        self.value.update(phase="released", headSha="a" * 40)
+        self.save()
+        self.assertEqual(delete(tip)[0]["code"], "GOV-CHANGE-LEASE-004")
+        subprocess.run(["git", "-C", str(self.root), "-c", "user.name=Fixture",
+                        "-c", "user.email=fixture@example.invalid",
+                        "merge", "-q", "--ff-only", "ticket/001-fixture"], check=True, capture_output=True)
+        self.assertEqual(delete(tip), [])
+
     def test_local_handoff_does_not_grant_authority(self):
         (self.worktree / "handoff.json").write_text(json.dumps({"accepted": True, "ownerSession": "successor"}))
         self.assertTrue(self.check(session="successor"))
