@@ -1126,6 +1126,60 @@ else
 EOF
 fi
 
+if [[ -z "$STANDARD_ADOPTION_PLAN" && -n "${base_sha:-}" ]]; then
+  # A blank intent guarantees GOV-DELIVERY-001 on a required-delivery adopter's
+  # first implementation diff, with no scaffold to start from. Seed a
+  # schema-complete skeleton from facts already known at allocation time
+  # (base, target branch, title); the architecture/validation placeholders are
+  # deliberately unmatchable so a real diff still has to declare its real
+  # components and acceptance evidence, via GOV-ARCHITECTURE-001/GOV-BUDGET-001
+  # instead of the opaque "no delivery contract at all" error.
+  python3 -B - "$ticket_dir/intent.json" "$GOVERNANCE_MANIFEST" "$ticket_id" "$TARGET_BRANCH" "$TITLE" "$base_sha" <<'PYDELIVERYSKELETON'
+import json, sys
+from pathlib import Path
+
+intent_path, manifest_path, ticket_id, target_branch, title, base_sha = sys.argv[1:7]
+policy = json.loads(Path(manifest_path).read_text()).get("delivery")
+required_fields = {"allowedComplexityClasses", "maxActiveMinutes", "maxImplementationFiles",
+                    "maxAffectedComponents", "maxPublicInterfaceChanges", "maxRuntimeDependencies"}
+if (isinstance(policy, dict) and policy.get("requiredForImplementation")
+        and required_fields <= set(policy) and policy["allowedComplexityClasses"]):
+    classes = policy["allowedComplexityClasses"]
+    complexity = "XS" if "XS" in classes else classes[0]
+    effective = {**policy, **policy.get("profiles", {}).get(complexity, {})}
+    intent = json.loads(Path(intent_path).read_text())
+    intent["delivery"] = {
+        "acceptedBaseSha": base_sha,
+        "targetBranch": target_branch,
+        "outcome": title,
+        "nonGoals": ["Not yet scoped; revise before implementation."],
+        "complexity": complexity,
+        "estimatedMinutes": min(10, policy["maxActiveMinutes"]),
+        "budgets": {field: effective[field] for field in (
+            "maxImplementationFiles", "maxAffectedComponents",
+            "maxPublicInterfaceChanges", "maxRuntimeDependencies")},
+        "architecture": {
+            "status": "accepted",
+            "decision": "TODO: record the accepted architecture decision before implementation.",
+            "components": [{"name": "unscoped",
+                             "paths": [f"project/{ticket_id}/unscoped-pending-plan/**"]}],
+            "responsibilityChanges": False,
+            "interfaceChanges": [],
+            "dataChanges": [],
+            "ui": {"impact": "none", "states": [], "evidence": []},
+            "rollback": "TODO: record the rollback plan before implementation.",
+        },
+        "runtimeDependencies": [],
+        "validation": [{
+            "criterion": "AC-1",
+            "commands": ["TODO: replace with the real verification command"],
+            "evidence": "TODO: replace with real evidence",
+        }],
+    }
+    Path(intent_path).write_text(json.dumps(intent, indent=2) + "\n")
+PYDELIVERYSKELETON
+fi
+
 if (( ${#SCOPE_ARGUMENTS[@]} )); then
   if [[ -n "$STANDARD_ADOPTION_PLAN" ]]; then
     # Full accepted delivery is written BEFORE native reservation hashes.
